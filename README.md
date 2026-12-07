@@ -45,6 +45,8 @@ export RESEARCH_TUTOR_KB=~/Notes/research-tutor-kb
 python3 ~/.agents/skills/research-tutor/scripts/check_knowledge_base.py
 ```
 
+**Optional weekly routine:** to keep the structured knowledge base in sync with your appended session logs automatically, set up a weekly scheduled task in your host (Claude, Cursor, Antigravity, or cron) with a prompt like `"Run the research-tutor weekly organizing pass (research-tutor/weekly-organizing.md)."` You can also ask `"organize my knowledge base"` on demand anytime.
+
 ## Optional companion
 
 For physics topics, `guided-explanation` automatically integrates with `physics-language-principles` from [Harrinive/physics-paper-skills](https://github.com/Harrinive/physics-paper-skills) if installed.
