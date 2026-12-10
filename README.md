@@ -4,15 +4,15 @@ Portable [Agent Skills](https://agentskills.io/specification) for paced, motivat
 
 ## Architecture
 
-The two skills have a clean division of labor — use **`guided-explanation`** standalone, or pair it with **`research-tutor`** so every session remembers what you already know:
+The three skills have a clean division of labor — use **`guided-explanation`** standalone, pair it with **`research-tutor`** so every session remembers what you already know, and optionally add **`teaching-loop`** to measure and tune learner-specific teaching overrides from your transcripts:
 
 | Skill folder | Owns | Purpose |
 |---|---|---|
-| [`guided-explanation/`](guided-explanation/SKILL.md) | Teaching method (stateless) | Motivation-first walk-throughs of concepts, derivations, proofs, or finished work: short intake, question-based road map, one claim per turn, nothing undefined |
+| [`guided-explanation/`](guided-explanation/SKILL.md) | Teaching canon (stateless) | Motivation-first walk-throughs of concepts, derivations, proofs, or finished work: short intake, question-based road map, one claim per turn, nothing undefined |
 | [`research-tutor/`](research-tutor/SKILL.md) | Learner memory (stateful) | Plain-text Markdown knowledge base (`<KB>`) of your profile, teaching preferences, per-paper progress, reading series, concept levels, sticking points, and append-only session logs |
-| [`teaching-loop/`](teaching-loop/SKILL.md) | Teaching rules, measured (optional) | Records tutoring sessions on one document, has an independent judge score each request, computes a communication-efficiency score E per loop, and rewrites a one-page "How to teach me" file from that evidence (at most two rule changes per loop, reverted if E drops) |
+| [`teaching-loop/`](teaching-loop/SKILL.md) | Measured teaching overrides (optional) | Records tutoring sessions on one document, runs a blind independent judge on each request, computes a communication-efficiency score E per loop, and updates a one-page `teaching/current.md` override file (at most two rule changes per loop, reverted on confirmed E drop) |
 
-`research-tutor` knows *what* you know, `guided-explanation` shapes *one* explanation, and `teaching-loop` tests *which* teaching rules actually work for you and keeps them in `teaching/current.md`, which `teaching-preferences.md` then points to.
+`research-tutor` knows *what* you know, `guided-explanation` shapes *one* explanation, and `teaching-loop` tests *which* learner-specific teaching rules actually work for you and keeps them in `teaching/current.md`, which `teaching-preferences.md` then points to.
 
 ### Key ideas in `research-tutor`
 
@@ -24,7 +24,7 @@ The two skills have a clean division of labor — use **`guided-explanation`** s
 
 ## Install
 
-Clone this repository and symlink (or copy) either or both skill folders into `~/.agents/skills/` (or your host's skill directory such as `~/.claude/skills/` or `~/.cursor/skills/`):
+Clone this repository and symlink (or copy) the skill folders you want into `~/.agents/skills/` (or your host's skill directory such as `~/.claude/skills/` or `~/.cursor/skills/`):
 
 ```bash
 git clone https://github.com/Harrinive/research-tutor-skills.git
@@ -54,7 +54,7 @@ python3 ~/.agents/skills/research-tutor/scripts/check_knowledge_base.py
 
 ## Quick start (`teaching-loop`, optional)
 
-Invoke `/teaching-loop` with the PDF or note you are studying, chat as usual over one or more sessions, then say `/teaching-loop break`. The agent scores the loop with an independent judge, plots progress, and updates `teaching/current.md`. Data lives in `$TEACHING_LOOP_DIR` (default `~/.research-tutor/teaching-loop/`), outside this repository. The method and metrics are in [`teaching-loop/teach-me-framework.md`](teaching-loop/teach-me-framework.md).
+Invoke `/teaching-loop` with the PDF or note you are studying, chat as usual over one or more sessions, then say `/teaching-loop break`. The agent scores all loops with a blind independent judge ([`teaching-loop/references/judge.md`](teaching-loop/references/judge.md)), plots progress, and updates `teaching/current.md` with at most two evidence-backed overrides. Loop data resolves via `$TEACHING_LOOP_DIR`, `<skill-dir>/loop-data/` (if it exists for private synced skill repos), or `~/.research-tutor/teaching-loop/` by default. The method and metrics are in [`teaching-loop/teach-me-framework.md`](teaching-loop/teach-me-framework.md).
 
 ## Optional companion
 
