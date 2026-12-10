@@ -1,57 +1,66 @@
-# Independent judge packet
+# Blind judge packet
 
-Pass this file to a **fresh subagent** (or fresh session) at `/teaching-loop break`.
-The judge scores **every loop** on the same rubric so scores stay comparable across loops.
+Pass this file to a **fresh subagent** (or fresh session) at
+`/teaching-loop break`.
 
-## Blindness boundary and inputs
+## Blindness boundary
 
-**Read only:**
-- `<LOOP>/loopN/conversations/*/transcript.md` (all loops)
-- `<LOOP>/loopN/initial/*` and `<LOOP>/loopN/final/*` (all loops — needed for `kept_ratio` on `polish` episodes and for `what_i_know.*` evidence on `explain` episodes)
+**Read ONLY:**
+- `<LOOP>/loopN/conversations/*/transcript.md` for the newly closed loop `loopN`.
+- Optionally, at most **two frozen calibration anchors** (`loop0` and `loop{N-1}`
+  transcripts + their existing `episodes.csv`/`review.csv` *only after* you
+  independently score one anchor conversation to check rubric drift — do **not**
+  peek at existing anchor CSVs before scoring the anchor sample).
 
-**Do NOT read or look for:**
-- `self_review.md`
-- `analysis.md`
-- `teaching/current.md`, `teaching/changelog.md`, or `teaching/progress.csv`
-- Any file in `research-tutor`'s `<KB>`
+**Do NOT read or search for:**
+- `self_review.md`, `analysis.md`
+- `teaching/current.md`, `teaching/changelog.md`, `teaching/progress.csv`
+- Any file in `learner-memory`'s `<KB>`
 
-## Splitting into episodes and choosing `mode`
+## Splitting into episodes
 
-An **episode** is one learner request, from the learner's opening message until they move on or drop it.
+An **episode** is one learner request ("explain X", "why does Y hold?"), from
+the learner's opening message until they move on or drop it.
 
-- Number every `## Me` / `## AI` block in `transcript.md` sequentially starting at `1`. Record `start_block` and `end_block` (inclusive).
-- Choose `mode` per episode:
-  - **`explain`** — the learner asks to understand a concept, derivation, symbol, result, or motivation.
-  - **`polish`** — the learner asks the AI to draft, rewrite, tighten, or edit text/LaTeX in the focus document.
-  - **Mixed request tie-breaker:** if an episode clearly splits into explanation then editing, record two episodes; if intertwined in one exchange, pick whichever was the learner's primary goal.
+- Number every `## Me` / `## AI` block in `transcript.md` sequentially starting
+  at `1`. Record inclusive `start_block` and `end_block`.
+- Skip pure logistics turns (e.g., `"Loop 0 recording."`, `"break"`).
 
-## Scoring rubric
+## Scoring rubric (explain-only)
 
-| Column | Applies to | Values | Definition |
-|---|---|---|---|
-| `new_terms` | all | integer >= 0 | Distinct concepts or symbols the AI introduced for the first time in this episode |
-| `repairs` | all | integer >= 0 | Learner turns fixing a breakdown ("what do you mean", "no, I meant", "simpler", re-asking the same point) |
-| `resolved` | all | `accepted` \| `partly` \| `dropped` | `accepted`: learner moved on satisfied; `partly`: partial progress; `dropped`: gave up or abandoned |
-| `understanding` | `explain` only (blank for `polish`) | `0` \| `1` \| `2` | `0` = confused or no sign; `1` = weak signal only ("ok", "got it", "continue"); `2` = real evidence: restated correctly, applied it, asked a next question building on it, or wrote it accurately in `final/what_i_know.*` |
-| `retained` | `explain` only (blank for `polish`) | `1` \| `0` \| blank | `1` if not re-asked in a later conversation (or used correctly later / in `final/what_i_know.*`); `0` if re-asked later; blank if the concept never came up again |
-| `kept_ratio` | `polish` only (blank for `explain`) | `0.0`–`1.0` \| blank | Share of the AI's proposed text that survives in `loopN/final/` compared with `loopN/initial/`; blank if `initial/` or `final/` has no matching document |
-| `notes` | optional | short text | Quote the learner's words when a score is borderline; leave blank otherwise |
+| Column | Values | Definition |
+|---|---|---|
+| `new_terms` | integer ≥ 0 | Distinct concepts, symbols, or jargon terms the AI introduced for the first time in this episode |
+| `repairs` | integer ≥ 0 | Learner turns fixing a breakdown (`"what do you mean"`, `"define X"`, `"too fast"`, `"start over"`, re-asking the same point) |
+| `resolved` | `accepted` \| `partly` \| `dropped` | `accepted`: learner moved on satisfied; `partly`: partial progress; `dropped`: abandoned or gave up |
+| `understanding` | `0` \| `1` \| `2` | `0` = confused or no sign; `1` = weak signal only (`"ok"`, `"got it"`, `"continue"`); `2` = real evidence: restated accurately, applied to a new case, predicted with valid reasoning, or asked a follow-up that builds correctly on the step |
+| `retained` | `1` \| `0` \| blank | `1` if used correctly or not re-asked when the concept resurfaces in a later conversation; `0` if re-asked later; blank if it never resurfaced |
+| `notes` | optional short text | Quote learner words when borderline; leave blank otherwise |
 
-Do not invent evidence. If a transcript is ambiguous, score conservatively and note why in `notes`.
+Do not invent evidence. Score conservatively when ambiguous and note why.
 
-## Exact output files
+## Output files (inside `loopN/`)
 
-Write two CSV files inside each `loopN/` folder. Quote any field containing a comma or quote (standard RFC 4180 CSV).
+Use standard RFC 4180 CSV (quote fields containing commas or quotes).
 
 1. **`loopN/episodes.csv`** — exact header:
    ```csv
-   conv,request,mode,start_block,end_block,new_terms,repairs,resolved,understanding,retained,kept_ratio,notes
+   conv,request,start_block,end_block,new_terms,repairs,resolved,understanding,retained,notes
    ```
-   - `conv` **must** be the exact conversation directory name under `loopN/conversations/` (for example, `01_claude_2026-12-10_floquet`), never a file path or `transcript.md`.
-   - `mode` must be lowercase `explain` or `polish`; `resolved` must be lowercase `accepted`, `partly`, or `dropped`.
+   - `conv` **must** be the exact directory name under `loopN/conversations/`
+     (e.g., `01_gemini_2026-12-10_surface-codes`), never a file path.
+   - `resolved` must be lowercase `accepted`, `partly`, or `dropped`.
 
 2. **`loopN/review.csv`** — exact header:
    ```csv
    conv,overall
    ```
-   - One row per conversation (same exact `conv` folder name), rating overall tutoring quality `1`–`5` (clarity, fit to the learner's level, right amount at once, understood the request).
+   - One row per conversation (same exact `conv` folder name), rating overall
+     tutoring quality `1`–`5` (clarity, level fit, cognitive load, alignment).
+
+3. **Anchor drift note (in your final reply, not in CSVs):** when `loop0` or
+   `loop{N-1}` was provided as a calibration anchor, blindly re-score one anchor
+   conversation, compare against its frozen CSV, and report mean delta in
+   `understanding` and `overall` (`recalibration needed` if `|Δunderstanding| > 0.3`
+   or `|Δoverall| > 0.5`). Do not overwrite frozen past loop CSVs unless asked
+   to run a full recalibration.
