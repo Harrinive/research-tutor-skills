@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """comm.py: records the teaching loop (see ../SKILL.md).
 
-  comm.py start --focus FILE [--tool claude|gemini] [--topic words]
+  comm.py start --focus FILE [--tool claude|gemini|other] [--topic words]
         Opens a loop if none is open (copies the focus file, its .tex/.pdf twin and the learner's own
-        notes file, what_i_know.tex/.md/.pdf next to it, into loopN/initial/), then starts recording this conversation in loopN/conversations/.
-        If a loop is already open on the same file, just adds this conversation to it.
+        notes file, what_i_know.tex/.md/.pdf next to it, into loopN/initial/), then starts recording this
+        conversation in loopN/conversations/.
+        If a loop is already open on the same file, adds this conversation to it (or continues the
+        currently open conversation if the host transcript matches).
   comm.py break [--turns N] [--transcript JSONL]
         Closes the loop: saves the open conversation's transcript, copies the final files into
         loopN/final/. Then the AI runs the analysis (SKILL.md). For Gemini (Antigravity) the newest
@@ -12,7 +14,8 @@
         converted automatically; --transcript overrides it, --turns overrides the message count.
   comm.py status
 
-Data folder: $TEACHING_LOOP_DIR, default ~/.research-tutor/teaching-loop (see paths.py).
+Data folder (<LOOP>): $TEACHING_LOOP_DIR, or <skill-dir>/loop-data/ if it exists,
+otherwise ~/.research-tutor/teaching-loop (see paths.py).
 """
 import argparse
 import datetime as dt
@@ -20,15 +23,14 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from pathlib import Path
-
-import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paths import ensure_root  # noqa: E402
 
-ROOT = ensure_root()  # data folder: $TEACHING_LOOP_DIR or ~/.research-tutor/teaching-loop
+ROOT = ensure_root()
 STATE = ROOT / "state.json"
 CLAUDE_PROJECTS = Path(os.environ.get("CLAUDE_PROJECTS", str(Path.home() / ".claude" / "projects")))
 GEMINI_BRAIN = Path(os.environ.get("GEMINI_BRAIN", str(Path.home() / ".gemini" / "antigravity" / "brain")))
@@ -42,13 +44,13 @@ def now():
 def load():
     s = dict(DEFAULT)
     if STATE.exists():
-        old = json.loads(STATE.read_text())
+        old = json.loads(STATE.read_text(encoding="utf-8"))
         s.update({k: v for k, v in old.items() if k in DEFAULT})
     return s
 
 
 def save(s):
-    STATE.write_text(json.dumps(s, indent=2) + "\n")
+    STATE.write_text(json.dumps(s, indent=2) + "\n", encoding="utf-8")
 
 
 def loop_dir(s):
@@ -73,6 +75,14 @@ def newest_gemini_transcript():
         return None
     p = max(files, key=lambda f: f.stat().st_mtime)
     return p if time.time() - p.stat().st_mtime < 600 else None
+
+
+def detect_transcript(tool):
+    if tool == "claude":
+        return newest_transcript()
+    if tool == "gemini":
+        return newest_gemini_transcript()
+    return None
 
 
 def snapshot(focus, dest):
@@ -100,30 +110,31 @@ def my_text(e):
 
 def convert(jsonl, md):
     out, mine = [], 0
-    for line in open(jsonl, encoding="utf-8"):
-        try:
-            e = json.loads(line)
-        except Exception:
-            continue
-        if e.get("type") == "USER_INPUT":  # Gemini / Antigravity log
-            m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", e.get("content") or "", re.S)
-            t = m.group(1).strip() if m else None
-        elif e.get("type") == "PLANNER_RESPONSE":
-            c = (e.get("content") or "").strip()
-            if c:
-                out.append("## AI\n\n" + c)
-            continue
-        else:
-            t = my_text(e)
-        if t:
-            mine += 1
-            out.append("## Me\n\n" + t)
-        elif e.get("type") == "assistant":
-            c = (e.get("message") or {}).get("content")
-            if isinstance(c, list):
-                c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
-            if isinstance(c, str) and c.strip():
-                out.append("## AI\n\n" + c.strip())
+    with open(jsonl, encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                e = json.loads(line)
+            except Exception:
+                continue
+            if e.get("type") == "USER_INPUT":  # Gemini / Antigravity log
+                m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", e.get("content") or "", re.S)
+                t = m.group(1).strip() if m else None
+            elif e.get("type") == "PLANNER_RESPONSE":
+                c = (e.get("content") or "").strip()
+                if c:
+                    out.append("## AI\n\n" + c)
+                continue
+            else:
+                t = my_text(e)
+            if t:
+                mine += 1
+                out.append("## Me\n\n" + t)
+            elif e.get("type") == "assistant":
+                c = (e.get("message") or {}).get("content")
+                if isinstance(c, list):
+                    c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+                if isinstance(c, str) and c.strip():
+                    out.append("## AI\n\n" + c.strip())
     md.write_text("\n\n".join(out) + "\n", encoding="utf-8")
     return mine
 
@@ -136,12 +147,12 @@ def close_conv(s, turns=None, transcript=None):
     n = turns
     tp = transcript or c.get("transcript")
     if not tp and c.get("tool") == "gemini":
-        tp = newest_gemini_transcript()
-        tp = str(tp) if tp else None
+        found = newest_gemini_transcript()
+        tp = str(found) if found else None
     if tp:
         print(f"Transcript source: {tp}")
-    else:
-        print("WARNING: no transcript found; pass --transcript <jsonl>.")
+    elif not (d / "transcript.md").exists():
+        print("WARNING: no transcript found; pass --transcript <jsonl> or save transcript.md in the conversation folder.")
     if tp and Path(tp).exists():
         shutil.copy2(tp, d / "transcript.jsonl")
         counted = convert(d / "transcript.jsonl", d / "transcript.md")
@@ -149,9 +160,9 @@ def close_conv(s, turns=None, transcript=None):
     if n is None and (d / "transcript.md").exists():
         n = (d / "transcript.md").read_text(encoding="utf-8").count("## Me")
     n = n or 0
-    meta = json.loads((d / "meta.json").read_text())
+    meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
     meta.update(ended=now(), my_messages=n)
-    (d / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    (d / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     s["interactions"] += n
     s["conv"] = None
     print(f"Saved conversation {d.name}: {n} of my messages.")
@@ -170,10 +181,10 @@ def cmd_start(a):
         snapshot(focus, L / "initial")
         (L / "conversations").mkdir(parents=True, exist_ok=True)
         (L / "loop.json").write_text(json.dumps({"loop": s["loop"], "focus": str(focus), "opened": now()},
-                                                indent=2) + "\n")
+                                                indent=2) + "\n", encoding="utf-8")
         s.update(loop_open=True, focus=str(focus), interactions=0)
         print(f"Opened loop {s['loop']} on {focus.name}; initial copy saved.")
-    tp = newest_transcript() if a.tool == "claude" else None
+    tp = detect_transcript(a.tool)
     if s["conv"]:
         if tp and s["conv"].get("transcript") == str(tp):
             print(f"Continuing conversation {Path(s['conv']['dir']).name}.")
@@ -186,7 +197,7 @@ def cmd_start(a):
     d = root / f"{k:02d}_{a.tool}_{dt.date.today().isoformat()}{topic}"
     d.mkdir(parents=True)
     meta = {"loop": s["loop"], "tool": a.tool, "started": now(), "transcript": str(tp) if tp else None}
-    (d / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    (d / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     s["conv"] = {"dir": str(d), "tool": a.tool, "transcript": meta["transcript"]}
     save(s)
     print(f"Recording conversation {d.name}.")
@@ -201,10 +212,10 @@ def cmd_break(a):
     close_conv(s, a.turns, a.transcript)
     L = loop_dir(s)
     snapshot(s["focus"], L / "final")
-    meta = json.loads((L / "loop.json").read_text())
+    meta = json.loads((L / "loop.json").read_text(encoding="utf-8"))
     meta.update(closed=now(), my_messages=s["interactions"],
                 conversations=len([p for p in (L / "conversations").iterdir() if p.is_dir()]))
-    (L / "loop.json").write_text(json.dumps(meta, indent=2) + "\n")
+    (L / "loop.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     print(f"Closed loop {s['loop']}: {meta['conversations']} conversation(s), {s['interactions']} of my messages.")
     print(f"Loop folder: {L}")
     print("Next: run the loop analysis (SKILL.md, step 3).")
@@ -222,7 +233,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
     st = sub.add_parser("start"); st.add_argument("--focus", required=True)
-    st.add_argument("--tool", default="claude", choices=["claude", "gemini"]); st.add_argument("--topic")
+    st.add_argument("--tool", default="claude", choices=["claude", "gemini", "other"]); st.add_argument("--topic")
     br = sub.add_parser("break"); br.add_argument("--turns", type=int); br.add_argument("--transcript")
     sub.add_parser("status")
     a = p.parse_args()

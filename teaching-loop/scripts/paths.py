@@ -1,10 +1,12 @@
-"""Where the teaching loop keeps its data.
+"""Where the teaching loop keeps its data (<LOOP>).
 
-Learner data never lives inside the skill folder, so `git pull` never conflicts with it.
-Resolution order:
-  1. $TEACHING_LOOP_DIR
-  2. ~/.research-tutor/teaching-loop  (next to research-tutor's default knowledge base, but not inside it:
-     transcripts and analyses are not knowledge-base files)
+Resolution order (mirrors research-tutor's <KB>):
+  1. $TEACHING_LOOP_DIR, if set.
+  2. <skill-dir>/loop-data/, if that directory already exists (supports private
+     dotfiles/skills monorepos; gitignored and stripped when publishing).
+  3. ~/.research-tutor/teaching-loop  (default for shared installs: next to
+     research-tutor's default knowledge base, but not inside it, because
+     transcripts and analyses are not knowledge-base files).
 """
 import os
 import shutil
@@ -16,8 +18,12 @@ TEMPLATES = SKILL / "templates"
 
 def loop_root() -> Path:
     env = os.environ.get("TEACHING_LOOP_DIR")
-    root = Path(env).expanduser().resolve() if env else Path.home() / ".research-tutor" / "teaching-loop"
-    return root
+    if env:
+        return Path(env).expanduser().resolve()
+    local_data = SKILL / "loop-data"
+    if local_data.is_dir():
+        return local_data.resolve()
+    return Path.home() / ".research-tutor" / "teaching-loop"
 
 
 def ensure_root() -> Path:

@@ -1,8 +1,9 @@
 """Plot communication efficiency against loop number.
 
-Reads  <data>/teaching/progress.csv  (one row per loop; written by score.py)
-Writes <data>/teaching/progress.png
-<data> = $TEACHING_LOOP_DIR or ~/.research-tutor/teaching-loop (see paths.py).
+Reads  <LOOP>/teaching/progress.csv  (one row per loop; written by score.py)
+Writes <LOOP>/teaching/progress.png
+<LOOP> = $TEACHING_LOOP_DIR, or <skill-dir>/loop-data/ if it exists,
+otherwise ~/.research-tutor/teaching-loop (see paths.py).
 
 Written by score.py; see teach-me-framework.md, "Metrics". Empty cells are skipped.
 """
@@ -10,9 +11,13 @@ import csv
 import sys
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+except ImportError:
+    print("skipping chart: matplotlib is not installed (progress.csv was still written)")
+    raise SystemExit(0)
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -44,7 +49,8 @@ def num(x):
         return None
 
 
-rows = list(csv.DictReader(open(SRC, newline="", encoding="utf-8")))
+with open(SRC, newline="", encoding="utf-8") as fh:
+    rows = list(csv.DictReader(fh))
 loops = [int(float(r["loop"])) for r in rows if num(r.get("loop")) is not None]
 
 
@@ -57,8 +63,8 @@ def draw(ax, pts, color, label=None):
     xs, ys = zip(*pts)
     ax.plot(xs, ys, color=color, linewidth=2, marker="o", markersize=7,
             markeredgecolor="white", markeredgewidth=2, label=label, zorder=3)
-    ax.annotate(f"{ys[-1]:,.0f}" if abs(ys[-1]) >= 100 else f"{ys[-1]:.2g}", (xs[-1], ys[-1]), textcoords="offset points",
-                xytext=(7, 0), va="center", fontsize=9, color=INK)
+    ax.annotate(f"{ys[-1]:,.0f}" if abs(ys[-1]) >= 100 else f"{ys[-1]:.2g}", (xs[-1], ys[-1]),
+                textcoords="offset points", xytext=(7, 0), va="center", fontsize=9, color=INK)
 
 
 fig, axes = plt.subplots(2, 4, figsize=(13, 6), dpi=150)
