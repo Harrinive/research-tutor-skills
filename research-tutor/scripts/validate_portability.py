@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITE = (
     ROOT,
     ROOT.parent / "guided-explanation",
+    ROOT.parent / "teaching-loop",
 )
 
 REQUIRED = {
@@ -32,6 +33,17 @@ REQUIRED = {
     },
     ROOT.parent / "guided-explanation": {
         "SKILL.md",
+    },
+    ROOT.parent / "teaching-loop": {
+        "SKILL.md",
+        "teach-me-framework.md",
+        "references/recording.md",
+        "templates/current.md",
+        "templates/changelog.md",
+        "scripts/comm.py",
+        "scripts/score.py",
+        "scripts/plot_progress.py",
+        "scripts/paths.py",
     },
 }
 
@@ -115,7 +127,7 @@ def main() -> None:
         if "0 errors, 0 warnings" not in check_res.stdout:
             fail(f"fresh KB should have 0 errors and 0 warnings, got: {check_res.stdout.strip()}")
 
-    print("PASS: portable research-tutor + guided-explanation static & template checks")
+    print("PASS: portable research-tutor + guided-explanation + teaching-loop static & template checks")
 
 
 if __name__ == "__main__":

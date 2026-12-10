@@ -10,6 +10,9 @@ The two skills have a clean division of labor — use **`guided-explanation`** s
 |---|---|---|
 | [`guided-explanation/`](guided-explanation/SKILL.md) | Teaching method (stateless) | Motivation-first walk-throughs of concepts, derivations, proofs, or finished work: short intake, question-based road map, one claim per turn, nothing undefined |
 | [`research-tutor/`](research-tutor/SKILL.md) | Learner memory (stateful) | Plain-text Markdown knowledge base (`<KB>`) of your profile, teaching preferences, per-paper progress, reading series, concept levels, sticking points, and append-only session logs |
+| [`teaching-loop/`](teaching-loop/SKILL.md) | Teaching rules, measured (optional) | Records tutoring sessions on one document, has an independent judge score each request, computes a communication-efficiency score E per loop, and rewrites a one-page "How to teach me" file from that evidence (at most two rule changes per loop, reverted if E drops) |
+
+`research-tutor` knows *what* you know, `guided-explanation` shapes *one* explanation, and `teaching-loop` tests *which* teaching rules actually work for you and keeps them in `teaching/current.md`, which `teaching-preferences.md` then points to.
 
 ### Key ideas in `research-tutor`
 
@@ -27,6 +30,8 @@ Clone this repository and symlink (or copy) either or both skill folders into `~
 git clone https://github.com/Harrinive/research-tutor-skills.git
 mkdir -p ~/.agents/skills
 ln -sfn "$PWD/research-tutor-skills/guided-explanation" "$PWD/research-tutor-skills/research-tutor" ~/.agents/skills/
+# optional: the measured teaching loop
+ln -sfn "$PWD/research-tutor-skills/teaching-loop" ~/.agents/skills/
 ```
 
 ## Quick start (`research-tutor`)
@@ -46,6 +51,10 @@ python3 ~/.agents/skills/research-tutor/scripts/check_knowledge_base.py
 ```
 
 **Optional weekly routine:** to keep the structured knowledge base in sync with your appended session logs automatically, set up a weekly scheduled task in your host (Claude, Cursor, Antigravity, or cron) with a prompt like `"Run the research-tutor weekly organizing pass (research-tutor/weekly-organizing.md)."` You can also ask `"organize my knowledge base"` on demand anytime.
+
+## Quick start (`teaching-loop`, optional)
+
+Invoke `/teaching-loop` with the PDF or note you are studying, chat as usual over one or more sessions, then say `/teaching-loop break`. The agent scores the loop with an independent judge, plots progress, and updates `teaching/current.md`. Data lives in `$TEACHING_LOOP_DIR` (default `~/.research-tutor/teaching-loop/`), outside this repository. The method and metrics are in [`teaching-loop/teach-me-framework.md`](teaching-loop/teach-me-framework.md).
 
 ## Optional companion
 

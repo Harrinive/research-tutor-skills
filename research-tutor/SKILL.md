@@ -45,6 +45,7 @@ run a short first-time intake before teaching.
 |---|---|
 | **research-tutor** (this) | Everything about the learner: profile, teaching preferences, progress, evidence, `<KB>`, and optional Zotero notes/annotations |
 | **guided-explanation** | How to teach one idea: intake, road map, one stop per turn, check questions. General; holds no learner state |
+| **teaching-loop** (optional) | Which teaching rules work for this learner, measured across sessions; keeps them in its `teaching/current.md`, which `teaching-preferences.md` points to |
 
 When the learner wants to be walked through something, run
 **guided-explanation** (if installed) and hand it, from `<KB>`: their
