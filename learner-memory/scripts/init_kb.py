@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
-"""Initialize a fresh research-tutor knowledge base from templates/.
+"""Initialize a fresh learner-memory knowledge base from templates/.
 
 Usage:
-    python3 scripts/init_knowledge_base.py [--kb PATH]
-
-Target resolution order:
-    1. --kb PATH
-    2. $RESEARCH_TUTOR_KB
-    3. ~/.research-tutor/knowledge-base
+    python3 scripts/init_kb.py [--kb PATH] [--local]
 
 Never overwrites existing files, so it is safe to re-run.
 """
@@ -15,40 +10,34 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import os
+import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-TEMPLATES = ROOT / "templates"
-EMPTY_DIRS = ("papers", "series", "concepts", "log")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kb_paths import SKILL_DIR, resolve_kb  # noqa: E402
 
-
-def resolve_target(cli_kb: str | None) -> Path:
-    if cli_kb:
-        return Path(cli_kb).expanduser().resolve()
-    env_kb = os.environ.get("RESEARCH_TUTOR_KB")
-    if env_kb:
-        return Path(env_kb).expanduser().resolve()
-    return Path.home() / ".research-tutor" / "knowledge-base"
+TEMPLATES = SKILL_DIR / "templates"
+SUBDIRS = ("topics", "concepts", "papers", "log")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Initialize a research-tutor knowledge base.")
+    parser = argparse.ArgumentParser(description="Initialize a learner-memory knowledge base.")
     parser.add_argument("--kb", help="Target directory for the knowledge base")
+    parser.add_argument("--local", action="store_true", help="Initialize at <skill-dir>/knowledge-base/")
     args = parser.parse_args()
 
     if not TEMPLATES.is_dir():
         print(f"ERROR: templates directory not found at {TEMPLATES}", file=sys.stderr)
         return 1
 
-    target = resolve_target(args.kb)
+    target = resolve_kb(args.kb, prefer_local_create=args.local)
     today = dt.date.today().isoformat()
     created: list[str] = []
     skipped: list[str] = []
 
     target.mkdir(parents=True, exist_ok=True)
-    for subdir in EMPTY_DIRS:
+    for subdir in SUBDIRS:
         (target / subdir).mkdir(parents=True, exist_ok=True)
 
     for src in sorted(TEMPLATES.rglob("*.md")):
@@ -61,6 +50,11 @@ def main() -> int:
         text = src.read_text(encoding="utf-8").replace("updated: YYYY-MM-DD", f"updated: {today}")
         dst.write_text(text, encoding="utf-8")
         created.append(rel.as_posix())
+
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / "build_catalog.py"), "--kb", str(target)],
+        check=True,
+    )
 
     print(f"Knowledge base ready at: {target}")
     if created:
